@@ -196,7 +196,10 @@ class UITests(unittest.TestCase):
         self.assertEqual(state['case_id'], second)
         self.assertEqual(state['profile']['cash'], target['portfolio']['cash_minor'])
         self.assertTrue(all(e['user_id'] == target['user']['user_id'] for e in state['events']))
-        self.assertNotIn(target['demo_credentials']['password'], m.context_markdown(state.filtered_state))
+        export_state = types.SimpleNamespace(
+            get=lambda key, default=None: state[key] if key in state else default
+        )
+        self.assertNotIn(target['demo_credentials']['password'], m.context_markdown(export_state))
         app.text_input(key='login_name').set_value(target['demo_credentials']['username'])
         app.text_input(key='login_password').set_value(target['demo_credentials']['password'])
         app.text_input(key='new_username').set_value('demo-new')
