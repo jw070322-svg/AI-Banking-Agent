@@ -110,6 +110,13 @@ class AgentService:
         state['contacts']=contacts_for(self.recipient_records,state['customer_id'])
         state['recipient_directory_version']=DIRECTORY_VERSION
         env_accounts.sync_account_identity(db,state)
+        if not state.get('planning_profile') and state.get('personal_profile') not in (
+                None, {'risk_tolerance': 1, 'risk_capacity': 1}):
+            state.pop('personal_profile', None)
+            state['version'] += 1
+            for op in state['operations'] + state['transfer_ops']:
+                if op['status'] == 'awaiting_confirmation':
+                    op['status'] = 'invalidated'
         return state
 
     def resolve_recipient(self,state,name=None,recipient_id=None):
@@ -364,6 +371,8 @@ class AgentService:
             method=args.get('method');params=args.get('args',[])
             if method not in METHODS:raise Fault('TOOL_NOT_REGISTERED','不支持的业务工具')
             if not isinstance(params,list) or len(params)>4:raise Fault('INVALID_ARGUMENT','工具参数必须为数组且不超过四项')
+            if method=='configureSimulation' and env_accounts.account_of(state)['kind']=='environment':
+                raise Fault('PROFILE_MANAGED', '模拟收支参数来自当前环境账户的画像')
             # Older dedicated transfer API records also appear in the common task UI.
             if method in {'verify','execute','cancel','reconcile'} and params:
                 old=next((o for o in state['transfer_ops'] if o['id']==params[0]),None)
@@ -598,7 +607,8 @@ class AgentService:
                 'objectives':['liquidity'] if not p['term'] else ['income'],'active':True,'facts_verified':p['redemption']!='unsupported',
                 'currency':'CNY','annual_fee_pct':None if p['redemption']=='unsupported' else 0})
         # Calendar days include next-day settlement; engine eligibility remains binding too.
-        profile={'user_id':state['customer_id'],'risk_tolerance':1 if state['profile']=='valid' else None,'risk_capacity':1,
+        risk=extensions.profile(state)
+        profile={'user_id':state['customer_id'],'risk_tolerance':risk['risk_tolerance'] if state['profile']=='valid' else None,'risk_capacity':risk['risk_capacity'],
                  'budget_cny':min(state['amount'],out['capacity'])/100,'horizon_days':state['goal']['months']*30,'max_redemption_days':1,'objective':args.get('objective','liquidity'),'preferred_categories':['cash']}
         capacity=min(state['amount'],out['capacity'])
         basis={'configured_minor':state['amount'],'engine_capacity_minor':out['capacity'],

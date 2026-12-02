@@ -194,6 +194,7 @@ class EnvAccountHTTPTests(EnvHTTPHelpers, unittest.TestCase):
         self.assertIsNone(self.env('rpc', {'method': 'authorize',
                                            'args': [{'read': True, 'subscriptions': True, 'trade': True, 'cards': True}]})['error'])
         case_state = self.state()
+        self.assertEqual(case_state['planning_profile']['source'], 'environment_agent')
         self.assertTrue(case_state['consent']['trade'])
         case_available = case_state['available']
         self.assertNotEqual(case_available, default_available)
@@ -223,6 +224,42 @@ class EnvAccountHTTPTests(EnvHTTPHelpers, unittest.TestCase):
         self.assertEqual(reloaded['account']['key'], 'A')
         self.assertEqual(reloaded['available'], case_available)
         self.assertTrue(reloaded['consent']['trade'])
+
+    def test_environment_profile_scores_and_migrates_without_replaying_ledger(self):
+        self.env('env/cases')
+        self.challenge_and_login('A')
+        before = self.state()
+        sid = self.sid()
+        with self.service.transaction() as db:
+            payload = json.loads(db.execute(
+                'SELECT payload FROM env_cases WHERE sid=? AND case_key=?', (sid, 'A')
+            ).fetchone()[0])
+            generated = payload['contract']['user']['profile']
+            self.assertEqual(before['simulation']['monthly_income_minor'], generated['monthly_income_minor'])
+            self.assertIn('max_acceptable_loss_pct', generated)
+            generated.update(monthly_income_minor=100000, monthly_expense_minor=50000,
+                             cash_minor=500000, emergency_minor=50000,
+                             upcoming_obligations_minor=100000, max_acceptable_loss_pct=30)
+            db.execute('UPDATE env_cases SET payload=? WHERE sid=? AND case_key=?',
+                       (json.dumps(payload), sid, 'A'))
+            state = json.loads(db.execute('SELECT state FROM sessions WHERE sid=?', (sid,)).fetchone()[0])
+            state.pop('planning_profile', None)
+            state['personal_profile'] = {'risk_tolerance': 1, 'risk_capacity': 1}
+            db.execute('UPDATE sessions SET state=? WHERE sid=?', (json.dumps(state), sid))
+        after = self.state()
+        self.assertEqual(after['personal_profile'], {'risk_tolerance': 5, 'risk_capacity': 4})
+        self.assertEqual(after['simulation']['monthly_expense_minor'], 50000)
+        self.assertEqual(after['goal']['emergency'], 50000)
+        for key in ('transactions', 'positions', 'available'):
+            self.assertEqual(after[key], before[key])
+        spoof = self.env('profile', {'risk_tolerance': 1, 'risk_capacity': 1})
+        self.assertEqual(spoof['error']['code'], 'PROFILE_MANAGED')
+        spoof = self.env('rpc', {'method': 'configureSimulation',
+                                 'args': [{'monthly_income_minor': 9999999}]})
+        self.assertEqual(spoof['error']['code'], 'PROFILE_MANAGED')
+        self.challenge_and_login('D')
+        self.challenge_and_login('A')
+        self.assertEqual(self.state()['planning_profile'], after['planning_profile'])
 
     def test_07_credential_update_unique_and_effective(self):
         self.env('env/cases')

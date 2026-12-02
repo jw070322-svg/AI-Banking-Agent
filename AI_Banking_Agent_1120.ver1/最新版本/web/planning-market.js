@@ -138,13 +138,34 @@ function offerMerchant(event,amount){
  updateSearch();
  if(!merchantDialog.open)merchantDialog.showModal();
 }
-function planning(){const s=bank.state,p=s.personal_profile||{},sim=s.simulation,events=calendarData?.events||[],edit=events.find(e=>e.id===editing);if(armedDelete&&!events.some(e=>e.id===armedDelete))armedDelete=null;return `<div class="feature-note"><b>事件预留 ${money(calendarData?.reserved_minor||0)}</b><span>当前可配置 ${money(bank.capacity())}。预留不会扣款；到期后保留，直到你手动释放。</span></div>
+function planning(){const s=bank.state,events=calendarData?.events||[],edit=events.find(e=>e.id===editing);if(armedDelete&&!events.some(e=>e.id===armedDelete))armedDelete=null;return `<div class="feature-note"><b>事件预留 ${money(calendarData?.reserved_minor||0)}</b><span>当前可配置 ${money(bank.capacity())}。预留不会扣款；到期后保留，直到你手动释放。</span></div>
 ${budgetPanel()}
 <details id="local-calendar" open><summary>项目内日历</summary><form id="event-form"><input type="hidden" name="id" value="${esc(edit?.id||'')}"><div class="feature-grid"><label>事件名称<input name="title" maxlength="120" placeholder="家人生日、纪念日、聚餐" value="${esc(edit?.title||'')}" required></label><label>日期<input name="date" type="date" required value="${esc(edit?.date||calendarData?.today)}"></label><label>城市（可选）<input name="city" maxlength="40" placeholder="仅用于商户搜索" value="${esc(edit?.city||'')}"></label></div><button>${edit?'保存事件修改':'添加特别事件'}</button>${edit?'<button type="button" id="event-edit-cancel">取消编辑</button>':''}</form><div class="calendar-list">${events.map(e=>`<div><b>${esc(e.date)}</b> ${esc(e.title)} <small>${e.source==='google'?'Google':'本地'}</small> ${e.source==='local'?`<button data-edit-event="${esc(e.id)}">编辑事件</button><button data-delete-event="${esc(e.id)}" class="${armedDelete===e.id?'delete-armed':''}">${armedDelete===e.id?'确认删除':'删除事件'}</button>`:''}${e.city?` <small>${esc(e.city)}</small>`:''}${queryLinks(e.city)}</div>`).join('')||'<p>尚未添加事件。</p>'}</div></details>
 <h3>Google 日历</h3><p>${esc(calendarData?.google?.message||'尚未连接')}</p><p>保留独立的只读同步：配置服务器授权后，每次打开页面读取未来一周。授权设置见交付目录中的 GOOGLE_CALENDAR.md。</p><button id="google-sync">读取 Google 日历</button>
 <h3>已确认预留</h3>${(calendarData?.reservations||[]).filter(r=>r.status==='reserved').map(r=>`<div class="reserved-row"><span>${esc(r.title)} · ${esc(r.date)} · ${money(r.amount_minor)}</span><button data-release="${esc(r.event_id)}">释放预留</button></div>`).join('')||'<p>暂无资金预留。</p>'}
-<h3>个性化收支与风险条件</h3><form id="profile-form"><div class="feature-grid">${field('每月工资（元）','monthly_income_minor',sim.monthly_income_minor/100,0,10000000,.01)}${field('每月支出（含订阅，元）','monthly_expense_minor',sim.monthly_expense_minor/100,0,10000000,.01)}${field('发薪日','salary_day',sim.salary_day,1,28,1)}${field('月度支出日','expense_day',sim.expense_day,1,28,1)}${field('风险偏好（1–5）','risk_tolerance',p.risk_tolerance||1,1,5,1)}${field('风险承受力（1–5）','risk_capacity',p.risk_capacity||1,1,5,1)}${field('用款期限（月）','horizon_months',s.goal.months,1,36,1)}${field('应急金（元）','emergency_minor',s.goal.emergency/100,0,10000000,.01)}${field('其他必要用款（不含事件，元）','upcoming_obligations_minor',s.goal.need/100,0,10000000,.01)}${field('持仓模拟年收益（%）','annual_return',sim.annual_return*100,0,30,.1)}${field('收益预演年波动（%）','annual_volatility',sim.annual_volatility*100,0,100,.1)}</div><p>模拟参数只影响未来入账与预演，历史流水不改写。模拟收益累积在持仓市值中，赎回后才成为现金；不是市场实时行情。开发者工具可推进模拟日期。</p><button>保存个人条件</button></form>`;}
-function field(label,name,value,min,max,step){return `<label>${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`;}
+${profileView(s.planning_profile)}`;}
+function profileView(profile){
+  const heading='<h3>个性化收支与风险条件</h3>';
+  if(!profile) return heading+'<p>当前账户暂无环境画像。关闭此面板后，可从页首切换到环境账户查看。</p>';
+  const inputs=profile.inputs||{}, sim=profile.settings||{}, goal=profile.goal||{};
+  const number=(value,format=String)=>Number.isFinite(value)?format(value):'资料不足';
+  const risk=(ready,value)=>ready?number(value,n=>n+' / 5'):'资料不足';
+  const fields=[
+    ['每月工资',number(inputs.monthly_income_minor,money)],
+    ['每月支出（含订阅）',number(inputs.monthly_expense_minor,money)],
+    ['发薪日',number(sim.salary_day,n=>n+' 日')],
+    ['月度支出日',number(sim.expense_day,n=>n+' 日')],
+    ['风险偏好',risk(profile.preference_ready,profile.risk_tolerance)],
+    ['风险承受能力',risk(profile.capacity_ready,profile.risk_capacity)],
+    ['用款期限',number(goal.months,n=>n+' 个月')],
+    ['应急金',number(goal.emergency,money)],
+    ['其他必要用款（不含事件）',number(goal.need,money)],
+    ['持仓模拟年收益',number(sim.annual_return,pct)],
+    ['收益预演年波动',number(sim.annual_volatility,pct)],
+  ];
+  const details=fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
+  return heading+`<p>数据来自当前账户的环境生成 Agent 画像。</p><dl class="feature-grid generated-profile">${details}</dl><p>风险偏好按画像中可接受的损失计算。风险承受能力按月度结余和扣除必要用款、应急金后的现金覆盖计算。产品筛选取两项中的较低等级。</p><p>收益与波动用于模拟入账和情景预演。</p>`;
+}
 function spark(points){if(!points||points.length<2)return '';const values=points.map(x=>x.close),min=Math.min(...values),max=Math.max(...values);return `<svg viewBox="0 0 260 70" aria-label="最近60个观察日走势" role="img"><polyline fill="none" stroke="#6c64d4" stroke-width="2" points="${values.map((v,i)=>`${4+252*i/(values.length-1)},${64-58*(v-min)/(max-min||1)}`).join(' ')}"/></svg>`;}
 function navSpark(points){if(!points||points.length<2)return '';const values=points.map(x=>x.close),times=points.map(x=>Date.parse(x.date+'T00:00:00Z')),min=Math.min(...values),max=Math.max(...values),span=times[times.length-1]-times[0];const xy=(i)=>`${(4+252*(times[i]-times[0])/(span||1)).toFixed(2)},${(64-58*(values[i]-min)/(max-min||1)).toFixed(2)}`;let sections=[],part=[xy(0)];for(let i=1;i<points.length;i++){if((times[i]-times[i-1])/86400000>12){if(part.length>1)sections.push(part);part=[];}part.push(xy(i));}if(part.length>1)sections.push(part);return `<svg viewBox="0 0 260 70" aria-label="最近净值走势，超过12天的缺口断开" role="img">${sections.map(s=>`<polyline fill="none" stroke="#6c64d4" stroke-width="2" points="${s.join(' ')}"/>`).join('')}</svg>`;}
 function cnDay(day){
@@ -163,11 +184,11 @@ ${(contextData?.macro||[]).length?'<h3>宏观观察</h3><p>表中标注的发布
 ${cnResearch(contextData?.cn_quant)}
 <h3>已接入的 Wind 数据</h3><p>${status.loaded?`服务启动时读取项目内固定数据快照：${status.product_count} 个产品、${status.price_rows} 条净值、${status.index_count} 个指数、${status.macro_rows} 条宏观记录。数据区间 ${esc(status.start_date)} 至 ${esc(status.end_date)}。` :esc(status.message||'本地数据暂不可用。')}</p>${(status.warnings||[]).map(w=>`<p class="feature-error">${esc(w)}</p>`).join('')}
 <details><summary>查看产品历史净值（${(contextData?.product_observations||[]).length} 项）</summary><p>仅展示实际观测，不填补缺口；图上超过12天的间隔断开。近20个观察间隔变化不是年化收益，银行理财单位净值和基金复权净值口径不同，不能直接混排。</p><div class="feature-table"><table><thead><tr><th>产品与净值口径</th><th>最近净值</th><th>近20观察间隔变化</th><th>历史走势</th></tr></thead><tbody>${(contextData?.product_observations||[]).map(p=>`<tr><td>${esc(p.name)}<small>${esc(p.code)} · ${esc(p.basis_label)}</small></td><td>${p.latest_nav.toFixed(4)}<small>${esc(p.as_of)} ${p.stale?'（过时）':''}</small></td><td>${pct(p.change_20_observations)}</td><td>${navSpark(p.points)}<small>${esc(p.points[0]?.date||'')} — ${esc(p.as_of)}</small></td></tr>`).join('')}</tbody></table></div></details>
-<h3>产品候选与情景收益</h3><p>已扣除事件预留 ${money(calendarData?.reserved_minor||0)}，可配置资金 ${money(bank.capacity())}。此处是研究演示，不代表购买资格或收益保证。手动风险参数并非正式风险问卷或适当性评估。</p><button id="quant-rank">计算推荐</button><div>${ranking?renderRanking(ranking):'<p>点击计算，或先修改个人条件。</p>'}</div>`;}
+<h3>产品候选与情景收益</h3><p>已扣除事件预留 ${money(calendarData?.reserved_minor||0)}，可配置资金 ${money(bank.capacity())}。此处是研究演示，不代表购买资格或收益保证。画像风险等级用于演示产品筛选。</p><button id="quant-rank">计算推荐</button><div>${ranking?renderRanking(ranking):'<p>点击查看当前画像对应的产品候选。</p>'}</div>`;}
 function renderRanking(r){return `<p>${esc(r.methodology)}</p>${r.warnings.map(w=>`<p class="feature-error">${esc(w)}</p>`).join('')}<div class="feature-table"><table><thead><tr><th>产品</th><th>年化收益</th><th>波动</th><th>夏普</th><th>回撤</th><th>期限情景收益</th></tr></thead><tbody>${r.ranked.map(p=>`<tr><td>${esc(p.name)}<small>${esc(p.metrics.start_date)} — ${esc(p.metrics.end_date)} · ${p.metrics.observations} 个日收益</small></td><td>${pct(p.metrics.annualized_return)}</td><td>${pct(p.metrics.annualized_volatility)}</td><td>${p.metrics.sharpe.toFixed(3)}</td><td>${pct(p.metrics.max_drawdown)}</td><td>${pct(p.scenario_return)} / ${money(p.scenario_gain_minor)}</td></tr>`).join('')}</tbody></table></div>${!r.ranked.length?'<p>没有满足当前条件且数据充分的候选产品。</p>':''}<details open><summary>排除原因</summary>${r.excluded.map(p=>`<p>${esc(p.name)}：${p.reasons.map(esc).join('；')}</p>`).join('')||'<p>无。</p>'}</details>`;}
 function render(){dialog.innerHTML=`<button id="feature-close" aria-label="关闭个性化与市场面板">关闭</button><h2 id="feature-title">${current==='planning'?'日历与个性化资金安排':'Wind 市场与产品研究'}</h2><nav><button data-tab="planning">日历与预算</button><button data-tab="market">市场与推荐</button></nav><p id="feature-status" role="status"></p>${current==='planning'?planning():market()}<hr><button id="audit-export">下载本会话操作日志</button>`;bind();}
 dialog.addEventListener('close',()=>{armedDelete=null;});
-async function open(tab){bank=window.BankSession;if(!bank){notify('账户服务尚未就绪，请启动本机服务后刷新页面。',true);return;}if(bank.networkBusy){notify('上一项操作正在处理，请稍后打开面板。',true);return;}await run(async()=>{calendarData=await bank.extensionRead('calendar');if(tab==='market')contextData=await bank.extensionRead('market/context');current=tab;render();if(!dialog.open)dialog.showModal();});}
+async function open(tab){bank=window.BankSession;if(!bank){notify('账户服务尚未就绪，请启动本机服务后刷新页面。',true);return;}if(bank.networkBusy){notify('上一项操作正在处理，请稍后打开面板。',true);return;}await run(async()=>{calendarData=await bank.extensionRead('calendar');if(tab==='market'){contextData=await bank.extensionRead('market/context');ranking=null;}current=tab;render();if(!dialog.open)dialog.showModal();});}
 function bind(){ $('feature-close').onclick=()=>dialog.close();dialog.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(current!==b.dataset.tab)open(b.dataset.tab);});bindBudget(dialog);
  const researchDate=$('cn-research-date');
  if(researchDate) researchDate.onchange=()=>{$('cn-research-day').innerHTML=cnDay(contextData.cn_quant.days[Number(researchDate.value)]);};
@@ -192,7 +213,6 @@ function bind(){ $('feature-close').onclick=()=>dialog.close();dialog.querySelec
   armedDelete=null;
   run(async()=>{let r;
   try{r=await bank.extension('calendar/delete',{id});}catch(error){render();throw error;}calendarData=r.calendar;if(editing===id)editing=null;if(budgetEventId===id)budgetEventId=null;ranking=null;changed();render();bubbleView();notify('事件已删除。');});});
- if($('profile-form'))$('profile-form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),body={};for(const [k,v] of f)body[k]=k.endsWith('_minor')?Math.round(Number(v)*100):k.startsWith('annual_')?Number(v)/100:Number(v);run(async()=>{await bank.extension('profile',body);ranking=null;changed();render();notify('个人条件已保存。');});};
  if($('google-sync'))$('google-sync').onclick=()=>run(async()=>{const r=await bank.extension('calendar/google/sync',{calendar_only:true});calendarData=r.calendar;render();bubbleView();notify(calendarData.google.message);});
  if($('quant-rank'))$('quant-rank').onclick=()=>run(async()=>{ranking=await bank.extension('market/recommend',{});contextData=ranking.market;render();notify('已根据历史数据和事件预留完成筛选。');});
  $('audit-export').onclick=()=>run(async()=>{const r=await bank.extensionRead('audit/export'),url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='AI_Banking_Agent_1027.ver2-session-log.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('日志已导出。');});

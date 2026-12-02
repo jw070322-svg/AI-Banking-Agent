@@ -116,13 +116,12 @@ def dispatch(service,db,state,action,args):
         item['status']='released';invalidate(service,state)
         return {'calendar':calendar_view(state),'capacity_minor':service.engine(state)['capacity'],'ledger_modified':False}
     if action=='profile.update':
-        allowed={'monthly_income_minor','monthly_expense_minor','salary_day','expense_day','annual_return','annual_volatility','risk_tolerance','risk_capacity','horizon_months','emergency_minor','upcoming_obligations_minor'}
+        if (state.get('account', {}).get('kind') == 'environment'
+                or {'risk_tolerance', 'risk_capacity'} & args.keys()):
+            raise Fault('PROFILE_MANAGED', '个人画像与风险等级由环境生成 Agent 提供和计算')
+        allowed={'monthly_income_minor','monthly_expense_minor','salary_day','expense_day','annual_return','annual_volatility','horizon_months','emergency_minor','upcoming_obligations_minor'}
         if not args or set(args)-allowed: raise Fault('INVALID_ARGUMENT','画像字段不支持')
         p=profile(state)
-        for key in ('risk_tolerance','risk_capacity'):
-            if key in args:
-                if type(args[key]) is not int or not 1<=args[key]<=5: raise Fault('INVALID_ARGUMENT','风险等级须为 1–5')
-                p[key]=args[key]
         for key in ('emergency_minor','upcoming_obligations_minor'):
             if key in args: integer(args[key])
         if 'horizon_months' in args and (type(args['horizon_months']) is not int or not 1<=args['horizon_months']<=36): raise Fault('INVALID_ARGUMENT','期限须为 1–36 月')

@@ -70,10 +70,25 @@ async function main() {
   assert.equal([...dialog.innerHTML.matchAll(/data-delete-event="/g)].length, cases.length);
   assert.match(dialog.innerHTML, /删除事件/);
   names.push('个性化事件行提供编辑与删除入口');
+  assert.match(dialog.innerHTML, /当前账户暂无环境画像/);
+  assert.doesNotMatch(dialog.innerHTML, /保存个人条件/);
+
+  window.BankSession.state.planning_profile = {
+    inputs: { monthly_income_minor: 2500000, monthly_expense_minor: 1200000 },
+    settings: { salary_day: 15, expense_day: 5 },
+    goal: { months: 6, emergency: 200000, need: 300000 },
+    risk_tolerance: 5, risk_capacity: 2, preference_ready: true, capacity_ready: true,
+  };
+  listeners.get('bank-feature-open')({ detail: { tab: 'planning' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(dialog.innerHTML, /风险偏好<\/dt><dd>5 \/ 5/);
+  assert.match(dialog.innerHTML, /风险承受能力<\/dt><dd>2 \/ 5/);
+  assert.doesNotMatch(dialog.innerHTML, /profile-form|name="risk_capacity"|保存个人条件/);
+  names.push('画像缺失有提示，切到环境账户后只读显示两个独立计算的等级');
 
   listeners.get('bank-feature-open')({ detail: { tab: 'market' } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(reads, ['calendar', 'calendar', 'market/context']);
+  assert.deepEqual(reads, ['calendar', 'calendar', 'calendar', 'market/context']);
   assert.match(dialog.innerHTML, /A 股量化研究/);
   assert.match(dialog.innerHTML, /2026-09-18/);
   assert.match(dialog.innerHTML, /模型现金权重 100\.00%/);

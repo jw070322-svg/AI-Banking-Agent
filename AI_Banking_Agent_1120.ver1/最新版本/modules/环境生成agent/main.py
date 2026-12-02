@@ -1437,6 +1437,9 @@ def validate_scenario_fallback(scenario: Dict[str, Any], config: Dict[str, Any])
 # 5. 生成与校验的统一入口（优先调用真实模块，缺失时回退到临时实现）
 # ============================================================================
 
+SYNTHETIC_LOSS_PREFERENCE = {1: 0, 2: 5, 3: 10, 4: 20, 5: 30}
+
+
 def make_portfolio(scenario: Dict[str, Any]) -> Dict[str, Any]:
     """合成持仓独立于储蓄账户，所有估值均为人民币分。"""
     cash = sum(round(account["balance"] * 100) for account in scenario["accounts"])
@@ -1459,6 +1462,8 @@ def generate_scenario(config: Dict[str, Any]) -> Dict[str, Any]:
     else:
         scenario = generate_scenario_fallback(config)
     scenario["portfolio"] = make_portfolio(scenario)
+    # This is the generated persona's willingness, independent of its cash balance.
+    scenario["user"]["max_acceptable_loss_pct"] = SYNTHETIC_LOSS_PREFERENCE[scenario["portfolio"]["risk_level"]]
     # Explicit seeds reproduce synthetic fixtures. Interactive sessions use system entropy.
     password = secrets.token_urlsafe(16) if _RANDOM_SEED is None else f"demo-{random.getrandbits(128):032x}"
     scenario["demo_credentials"] = {"username": "demo-" + scenario["user"]["user_id"].lower(),

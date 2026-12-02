@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from fractions import Fraction
 import importlib
 import json
+import math
 import secrets
 import sys
 import threading
@@ -229,6 +230,57 @@ def load_stashed(db, sid, key):
     return json.loads(row[0]) if row else None
 
 
+def apply_planning_profile(state, contract):
+    """Calculate risk from the active case, without replaying its ledger."""
+    raw = _adapter().planning_profile(contract)
+    money_fields = ('monthly_income_minor', 'monthly_expense_minor', 'cash_minor',
+                    'emergency_minor', 'upcoming_obligations_minor')
+    inputs = {key: raw.get(key) for key in money_fields
+              if type(raw.get(key)) is int and raw[key] >= 0}
+    preference = raw.get('max_acceptable_loss_pct')
+    if type(preference) is int and 0 <= preference <= 100:
+        inputs['max_acceptable_loss_pct'] = preference
+        tolerance = 1 + sum(preference >= threshold for threshold in (5, 10, 20, 30))
+    else:
+        tolerance = 1
+
+    capacity = 1
+    capacity_ready = all(key in inputs for key in money_fields) and inputs['monthly_expense_minor'] > 0
+    if capacity_ready:
+        income, expense, cash, emergency, obligations = (inputs[k] for k in money_fields)
+        surplus = income - expense
+        free_cash = cash - emergency - obligations
+        # Both the cash buffer (months of expenses) and the savings rate must
+        # pass a level. Integer cents keep threshold comparisons exact.
+        if surplus > 0:
+            capacity += sum(free_cash >= months * expense and surplus * 100 >= rate * income
+                            for months, rate in ((1, 10), (3, 15), (6, 25), (12, 40)))
+    settings = {key: raw[key] for key in ('salary_day', 'expense_day')
+                if type(raw.get(key)) is int and 1 <= raw[key] <= 28}
+    settings.update({key: raw[key] for key, limit in (('annual_return', .30), ('annual_volatility', 1))
+                     if type(raw.get(key)) in (int, float) and math.isfinite(raw[key]) and 0 <= raw[key] <= limit})
+    settings.update({key: inputs[key] for key in money_fields[:2] if key in inputs})
+    goal = {field: inputs[key] for key, field in (
+        ('cash_minor', 'total'), ('emergency_minor', 'emergency'),
+        ('upcoming_obligations_minor', 'need')) if key in inputs}
+    if type(raw.get('horizon_months')) is int and 1 <= raw['horizon_months'] <= 36:
+        goal['months'] = raw['horizon_months']
+    assessment = {'source': 'environment_agent', 'inputs': inputs, 'settings': settings, 'goal': goal,
+                  'risk_tolerance': tolerance, 'risk_capacity': capacity,
+                  'preference_ready': 'max_acceptable_loss_pct' in inputs, 'capacity_ready': capacity_ready}
+    if state.get('planning_profile') != assessment:
+        state['simulation'].update(settings)
+        if 'monthly_expense_minor' in settings:
+            state['budget'] = settings['monthly_expense_minor']
+        state['goal'].update(goal)
+        state['planning_profile'] = assessment
+        state['version'] += 1
+        for op in state['operations'] + state['transfer_ops']:
+            if op['status'] == 'awaiting_confirmation':
+                op['status'] = 'invalidated'
+    state['personal_profile'] = {'risk_tolerance': tolerance, 'risk_capacity': capacity}
+
+
 def sync_account_identity(db, state, case_key=None):
     """Refresh the active account's display identity from the registry.
 
@@ -264,6 +316,8 @@ def sync_account_identity(db, state, case_key=None):
         merged = {**account} if isinstance(account, dict) else {}
         merged.update(desired)
         state['account'] = merged
+    if payload.get('contract'):
+        apply_planning_profile(state, payload['contract'])
 
 
 def build_case_state(service, record, sid):
@@ -275,7 +329,6 @@ def build_case_state(service, record, sid):
     cash = int(portfolio.get('cash_minor', 0))
     essential = int(portfolio.get('monthly_essential_minor', 0))
     obligations = int((contract.get('credit_card_bill') or {}).get('outstanding_amount_minor', 0))
-    risk = max(1, min(int(portfolio.get('risk_level', 1) or 1), 5))
     positions = []
     for index, holding in enumerate(portfolio.get('holdings') or []):
         value = int(holding.get('value_minor', 0))
@@ -333,7 +386,6 @@ def build_case_state(service, record, sid):
         'initialTotal': cash + sum(item['amount'] for item in positions),
         'externalOut': 0, 'externalIn': 0,
         'profile': 'valid',
-        'personal_profile': {'risk_tolerance': min(risk, 3), 'risk_capacity': min(risk, 3)},
         # 明确记录规划映射假设，导出与审计可追溯；不作为收益或结余承诺。
         'planning_reserve': {'monthly_essential_minor': essential, 'obligations_minor': obligations,
                              'assumption': '必要用款按 2 个月基础必要支出加信用卡未还估算；应急金按 1 个月基础必要支出估算。'},
@@ -342,11 +394,6 @@ def build_case_state(service, record, sid):
         'operations': [], 'events': [], 'transfer_ops': [], 'daily_transfers': {},
         'task_log': [], 'clarification': None, 'chat_draft_id': None, 'planSaved': False,
         'event_reservations': {}, 'valuation_events': [],
-        'simulation': {
-            'monthly_income_minor': int((contract.get('user', {}).get('profile') or {}).get('monthly_income_minor', 0) or essential),
-            'monthly_expense_minor': essential,
-            'salary_day': 15, 'expense_day': 5, 'annual_return': 0.02, 'annual_volatility': 0.08,
-        },
         'amount': max(0, planning_cash // 2),
         'customer_id': 'CUST-001', 'session_id': sid,
         'account': {
@@ -356,6 +403,7 @@ def build_case_state(service, record, sid):
             'scenario_id': record.get('scenario_id'), 'scenario_type': record.get('scenario_type'),
         },
     })
+    apply_planning_profile(st, contract)
     return st
 
 
@@ -479,6 +527,8 @@ def dispatch(service, db, state, action, args):
         target_state = load_stashed(db, sid, target) or build_case_state(service, records[target], sid)
         state.clear()
         state.update(target_state)
+        if records[target].get('contract'):
+            apply_planning_profile(state, records[target]['contract'])
         return {'first_login': first_login, 'account': _public_account(records[target], active=True)}
 
     if action == 'env.credentials.update':

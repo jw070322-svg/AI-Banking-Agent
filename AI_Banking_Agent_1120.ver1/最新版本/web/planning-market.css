@@ -5,6 +5,7 @@
 @media(max-width:640px){#feature-dialog{padding:18px}.feature-grid,.event-grid,.index-grid{grid-template-columns:1fr}#feature-launchers{right:12px;bottom:12px}#feature-launchers button{font-size:12px;padding:9px 12px}.reserved-row{display:block}}
 
 #feature-launchers button:disabled{opacity:.5;cursor:wait}
+.generated-profile{margin:12px 0}.generated-profile>div{padding:12px 14px;border:1px solid #e0e3ec;border-radius:10px;background:#fff}.generated-profile dt{font-size:13px;color:#54617a}.generated-profile dd{margin:4px 0 0;font-variant-numeric:tabular-nums;font-weight:600}
 
 .scenario-budget{margin-bottom:22px}
 .scenario-budget-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin-bottom:10px}

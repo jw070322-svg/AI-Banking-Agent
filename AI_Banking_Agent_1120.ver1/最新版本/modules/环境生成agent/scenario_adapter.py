@@ -136,7 +136,42 @@ def _contract_user(user: Dict[str, Any]) -> Dict[str, Any]:
     monthly_income = user.get("monthly_income")
     if isinstance(monthly_income, (int, float)) and not isinstance(monthly_income, bool):
         profile["monthly_income_minor"] = to_minor(monthly_income, "monthly_income")
+    max_loss = user.get("max_acceptable_loss_pct")
+    if type(max_loss) is int and 0 <= max_loss <= 100:
+        profile["max_acceptable_loss_pct"] = max_loss
     return {"user_id": user.get("user_id"), "profile": profile}
+
+
+def planning_profile(contract: Dict[str, Any]) -> Dict[str, Any]:
+    """Project the generated planning inputs, including for older stored contracts."""
+    profile = dict((contract.get("user") or {}).get("profile") or {})
+    portfolio = contract.get("portfolio") or {}
+    essential = portfolio.get("monthly_essential_minor")
+    cash = portfolio.get("cash_minor")
+    outstanding = (contract.get("credit_card_bill") or {}).get("outstanding_amount_minor", 0)
+    preference = portfolio.get("risk_level")
+    if not portfolio:
+        return profile
+    monthly_subscriptions = sum(
+        s["amount_minor"] for s in contract.get("subscriptions", [])
+        if s.get("status") == "active" and s.get("cycle") == "monthly"
+    )
+    defaults = {
+        "monthly_expense_minor": essential + monthly_subscriptions if essential is not None else None,
+        "cash_minor": cash,
+        "salary_day": 15,
+        "expense_day": 5,
+        "horizon_months": 6,
+        "emergency_minor": essential,
+        "upcoming_obligations_minor": essential * 2 + outstanding if essential is not None else None,
+        # Older stored contracts retained the persona level only.
+        "max_acceptable_loss_pct": main.SYNTHETIC_LOSS_PREFERENCE.get(preference),
+        "annual_return": 0.02,
+        "annual_volatility": 0.08,
+    }
+    for key, value in defaults.items():
+        profile.setdefault(key, value)
+    return profile
 
 
 def _contract_account(account: Dict[str, Any]) -> Dict[str, Any]:
@@ -434,6 +469,7 @@ def to_contract_scenario(scenario: Dict[str, Any]) -> Dict[str, Any]:
         contract["card_events"] = _contract_card_events(scenario.get("card_events", []))
     if "subscriptions" in scenario:
         contract["subscriptions"] = _contract_subscriptions(scenario.get("subscriptions", []))
+    contract["user"]["profile"] = planning_profile(contract)
     if "calendar_events" in scenario:
         contract["calendar_events"] = _contract_events(scenario.get("calendar_events", []))
     if "expected_insights" in scenario:
