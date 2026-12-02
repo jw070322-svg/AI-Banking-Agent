@@ -1,0 +1,8 @@
+* -text
+model-assets/*.gguf filter=lfs diff=lfs merge=lfs -text
+
+# Preserve the original Markdown line breaks and the verbatim font licenses.
+first_agent/vendor/eva/tool_calling/09-module6-implementation-record.md whitespace=-blank-at-eol
+knowledge/finance-*.md whitespace=-blank-at-eof
+web/fonts/*LICENSE* whitespace=-blank-at-eol
+web/fonts/*-OFL.txt whitespace=-blank-at-eol

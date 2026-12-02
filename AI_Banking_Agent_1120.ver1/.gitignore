@@ -1,0 +1,25 @@
+/.venv/
+/最新版本/runtime/
+/最新版本/reports/latest-frontend-tests.json
+/最新版本/cn_quant/artifacts/
+/最新版本/model-assets/qwen2.5-0.5b-instruct-q4_k_m.gguf
+/最新版本/training/lora-finance-qwen05b-full/adapter-qwen2.gguf
+/最新版本/modules/环境生成agent/output/SCN_*.json
+/Dashboard/.sessions/
+/最新版本/scenarios/个性化场景/大众点评自动化/reports/sessions/
+/最新版本/scenarios/个性化场景/大众点评自动化/reports/pilot_C/
+/最新版本/scenarios/个性化场景/大众点评自动化/data/customer_real/
+__pycache__/
+*.pyc
+
+# 2026-11-21 未跟踪文件架构整理补充（见根目录 GIT_TIDY_COMMITS_20261121.md）
+# llama.cpp 运行时二进制（1102 便携线已有跟踪副本；本开发版按交接单独部署）
+/最新版本/model-assets/llama-b11900/
+# 运行日志残留（正式验收记录已跟踪：最新版本/reports/launch-verification-1120.json）
+logs_8820_acceptance.log
+/最新版本/scenarios/个性化场景/大众点评自动化/reports/phase1/llama-server.log
+# 环境完成轮运行会话副本（1111.ver2 为来源行，待其审查后同步）
+/最新版本/scenarios/个性化场景/大众点评自动化/reports/environment_completion_20261118/allocation_run/sessions/
+/最新版本/scenarios/个性化场景/大众点评自动化/reports/environment_completion_20261118/allocation_verified/sessions/
+# 该创作日志含微信个人目录标识（wxid），脱敏前仅本地留存
+/最新版本/logs/creation_1030_ver4_archive.jsonl

@@ -175,6 +175,37 @@ class UITests(unittest.TestCase):
         app.button(key='save_plan').click().run()
         self.assertEqual(len(app.session_state['plans']),1)
 
+    def test_classic_plan_survives_environment_account_round_trip(self):
+        app = self.selected()
+        state = app.session_state
+        classic_id = state['case_id']
+        self.assertEqual(classic_id, m.CLASSIC_CASE_ID)
+        case = state['cases'][classic_id]
+        self.assertEqual(m.case_profile(case), m.Profile())
+        ledger = m.to_contract_scenario(case)
+        self.assertEqual(ledger['summary']['booked_net_minor'], 4430000)
+        self.assertEqual(len({t['date'][:7] for t in ledger['transactions']}), 6)
+        app.checkbox(key='confirmed').check().run()
+        app.button(key='save_plan').click().run()
+        self.assertEqual(state['plans'][0]['case_id'], classic_id)
+
+        def login(case_id):
+            credentials = state['cases'][case_id]['demo_credentials']
+            app.selectbox(key='login_target').set_value(case_id).run()
+            app.text_input(key='login_name').set_value(credentials['username'])
+            app.text_input(key='login_password').set_value(credentials['password']).run()
+            next(b for b in app.button if b.label == '登录所选账户').click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(state['case_id'], case_id)
+
+        login(next(k for k in state['cases'] if k != classic_id))
+        self.assertEqual(state['plans'], [])
+        self.assertIsNone(state['selected'])
+        login(classic_id)
+        self.assertEqual(state['selected'], 'SIM-01')
+        self.assertEqual(len(state['plans']), 1)
+        self.assertFalse(state['confirmed'])
+
     def test_changed_amount_revokes_result_and_confirmation(self):
         app=self.selected()
         app.checkbox(key='confirmed').check().run()
