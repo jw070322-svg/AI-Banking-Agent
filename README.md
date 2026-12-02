@@ -1,4 +1,6 @@
 ## DeepSleep · User Guide
+
+The [1120 development version](AI_Banking_Agent_1120.ver1/README.md) combines the latest banking frontend with the CN stock research replay.
 ## Using the Lightweight ZIP Package
 ### Preparing the Local Model for the First Time
 1. On Windows x64, install Python 3.11+ and Node.js 18+, then fully extract the review ZIP into a writable directory.
