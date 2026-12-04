@@ -10,3 +10,44 @@ Dashboard/.sessions/
 .streamlit/secrets.toml
 *.xlsx
 *.xls
+/AI_Banking_Agent_1111.ver1/
+
+# ===== 2026-12-04 提交失败文件处置（分类依据：2026-11-21 整理审计同源口径）=====
+# 本地模型运行时与密钥（local-model.key 为回环服务单一凭据，绝不入库）
+/local-ai/
+# 模型权重与训练产物（GGUF / LoRA 适配器及训练输出目录；已跟踪历史副本不受影响）
+*.gguf
+*.safetensors
+**/training/lora-finance-qwen05b*/
+# 真实客户数据与会话截图证据（隐私：仅本地）
+**/data/customer_real/
+**/evidence/*.png
+redaction_log_*.jsonl
+# 本地运行状态
+*.sqlite3
+# 1111 开发线（在 environmental_generating_agent 分支维护，main 不承载）
+/AI_Banking_Agent_1111.ver2/
+# 许可/归属/隐私待确认的本地集合（队友产出、历史归档、风评截图、Wind 数据、队友署名骨架）
+/Teammate_output/
+/RIsk_evaluation/
+/WIND_Data/
+/Orchestrator/
+archives/
+# 独立模块的本地工作副本（各自分支承载：codex/rag-module、ethan-toolkit、risk-security-toolkit）
+/RAG/
+/ethan_fallback_toolkit/
+/risk_security_toolkit/
+# 历史原型与旧版本目录、根目录压缩包（内容已由分支/releases 承载；已跟踪 zip 不受影响）
+/FirstAgent/
+/SecondAsgent/
+/Third_Agent/
+/Third_Agent_1026ver/
+/Banking*/
+/*.zip
+/*.sha256
+# 工具与 IDE 本地配置
+.claude/
+.vscode/
+.zcode/
+# 本地工具输出
+/output/
