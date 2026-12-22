@@ -213,7 +213,17 @@ async function handle(action,id){if(bank.networkBusy)return;if(action==='cancel-
  if(action==='reset-dialog'){open('reset');return;}if(action==='reset'){location.reload();return;}
  throw Error('入口未识别，请返回总览。');
  });}
-function readRoute(){const match=location.hash.match(/^#\/(overview|spending|wealth|tasks)(?:\/(products|plan|holdings|bills|subscriptions))?/);if(match){ui.route=match[1];const valid=ui.route==='wealth'?['products','plan','holdings']:['bills','subscriptions'];ui.tab=valid.includes(match[2])?match[2]:valid[0];}else ui.route='overview';}window.addEventListener('bank-feature-refresh',async()=>{await bank.refresh();render();});window.addEventListener('hashchange',async()=>{cancelWait();ui.notice='';await dismissConfirmation();ui.draw=null;readRoute();render();window.scrollTo({top:0,behavior:'instant'});});readRoute();render();window.dispatchEvent(new Event('bank-ready'));
+function readRoute(){const match=location.hash.match(/^#\/(overview|spending|wealth|tasks)(?:\/(products|plan|holdings|bills|subscriptions))?/);if(match){ui.route=match[1];const valid=ui.route==='wealth'?['products','plan','holdings']:['bills','subscriptions'];ui.tab=valid.includes(match[2])?match[2]:valid[0];}else ui.route='overview';}window.addEventListener('bank-feature-refresh',async()=>{
+ if(bank.networkBusy)return;
+ const staleNotice='账户信息未刷新，显示上次核对的余额。';
+ try{
+  await bank.refresh();
+  if(ui.notice===staleNotice)notify('');
+ }catch{
+  notify(staleNotice,true);
+ }
+ render();
+});window.addEventListener('hashchange',async()=>{cancelWait();ui.notice='';await dismissConfirmation();ui.draw=null;readRoute();render();window.scrollTo({top:0,behavior:'instant'});});readRoute();render();window.dispatchEvent(new Event('bank-ready'));
 function updateRealDate(){
  const realDate=document.getElementById('real-date');
  const today=date(Date.now());
