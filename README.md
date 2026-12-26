@@ -11,7 +11,10 @@ The file size is **491,400,032 bytes**, and the SHA-256 is `74a4da8c9fdbcd15bd1f
 ## ZIP Package with Built-in Local Model 
 [ZIP package with the full-featured local model](releases/AI_Banking_Agent_1102.ver3.zip)
 
-### This project is constructed by Eva Wang, Valerie Xie, Ethan Yuan, Yuki Yang and Jackson Wang.
-### Copyright © 2026 DeepSleep. All rights reserved.
+### Built by Team DeepSleep
 
-All proprietary source code, software architecture, algorithm implementations, user interface designs, and original content associated with this product are the intellectual property of DeepSleep, except where otherwise indicated. Unauthorized reproduction, modification, distribution, or commercial use is prohibited, except as permitted by applicable law or license.
+Eva Wang, Valerie Xie, Ethan Yuan, Yuki Yang, and Jackson Wang.
+
+### License
+
+Team DeepSleep's original source code and accompanying documentation are licensed under the [MIT License](LICENSE). This grant does not apply to third-party material or to bundled model weights or datasets. Qwen, llama.cpp, bundled fonts, and other third-party materials remain under their respective licenses; their notices are unchanged.
